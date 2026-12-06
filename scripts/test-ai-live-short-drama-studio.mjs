@@ -140,7 +140,7 @@ test("voice library keeps only Soma and Mitsuki as fixed character presets", () 
   assert.doesNotMatch(page, /id="cloneAudio"|id="cloneRights"|id="registerClone"/);
 });
 
-test("BGM library is private, authenticated, lists Storage pages, and bounds MP3 size", () => {
+test("BGM library is private, authenticated, lists Storage pages, and supports MP3/WAV", () => {
   assert.ok(page.includes('id="bgmPanel"'));
   assert.ok(page.includes('id="bgmFiles"'));
   assert.ok(page.includes('id="uploadBgm"'));
@@ -157,7 +157,12 @@ test("BGM library is private, authenticated, lists Storage pages, and bounds MP3
   assert.ok(page.includes('await bgmPreview.play()'));
   assert.ok(page.includes('method:"PUT"'));
   assert.ok(bgmRoute.includes('const BUCKET = "tracer-drama-bgm"'));
-  assert.ok(bgmRoute.includes("MAX_FILE_BYTES = 10 * 1024 * 1024"));
+  assert.ok(bgmRoute.includes("MAX_FILE_BYTES = 50 * 1024 * 1024"));
+  assert.ok(bgmRoute.includes("mp3: [\"audio/mpeg\", \"audio/mp3\"]"));
+  assert.ok(bgmRoute.includes("wav: [\"audio/wav\", \"audio/x-wav\", \"audio/vnd.wave\"]"));
+  assert.ok(bgmRoute.includes("/\\.(mp3|wav)$/i"));
+  assert.ok(page.includes("accept=\".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav\""));
+  assert.ok(page.includes("MP3/WAV・50MB以下"));
   assert.ok(bgmRoute.includes("PAGE_SIZE = 100"));
   assert.ok(bgmRoute.includes("MAX_TRACKS = 1000"));
   assert.ok(bgmRoute.includes("await authorize(request)"));
