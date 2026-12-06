@@ -501,24 +501,25 @@ async function loadBgm(){
 }
 async function uploadBgmFiles(){
  const files=Array.from($("bgmFiles").files||[]);
- if(!files.length){$("bgmStatus").textContent="MP3ファイルを選択してください。";return;}
+ if(!files.length){$("bgmStatus").textContent="MP3またはWAVファイルを選択してください。";return;}
  if(!token.value.trim()){$("bgmStatus").textContent="管理トークンを入力してください。";return;}
- const invalid=files.filter(f=>!f.name.toLowerCase().endsWith(".mp3")||f.size>10*1024*1024||f.size===0);
- if(invalid.length){$("bgmStatus").textContent="登録できないファイル："+invalid.map(f=>f.name).join("、")+"（MP3・10MB以下が必要）";return;}
+ const supported=file=>/\\.(mp3|wav)$/i.test(file.name);
+ const invalid=files.filter(file=>!supported(file)||file.size>50*1024*1024||file.size===0);
+ if(invalid.length){$("bgmStatus").textContent="登録できないファイル："+invalid.map(file=>file.name).join("、")+"（MP3/WAV・50MB以下が必要）";return;}
  $("uploadBgm").disabled=true;let done=0;const errors=[];
  try{
   const headers={"Authorization":"Bearer "+token.value.trim(),"Content-Type":"application/json"};
   for(const file of files){
+   const extension=file.name.split(".").pop().toLowerCase();
+   const mimeType=file.type||(extension==="wav"?"audio/wav":"audio/mpeg");
    const label=(done+errors.length+1)+"/"+files.length+"："+file.name;
    try{
     $("bgmStatus").textContent="Storageへのアップロード準備中 "+label;
-    const prepared=await fetch("/api/admin/ai-live/short-drama/bgm",{method:"POST",headers,body:JSON.stringify({action:"prepare",fileName:file.name,size:file.size,contentType:file.type||"audio/mpeg",genre:$("bgmGenre").value}),cache:"no-store"});
+    const prepared=await fetch("/api/admin/ai-live/short-drama/bgm",{method:"POST",headers,body:JSON.stringify({action:"prepare",fileName:file.name,size:file.size,contentType:mimeType,genre:$("bgmGenre").value}),cache:"no-store"});
     const data=await prepared.json().catch(()=>({}));
     if(!prepared.ok||!data.ok||!data.upload?.url)throw new Error("署名URL発行失敗（HTTP "+prepared.status+" / "+(data.message||data.detail||data.error||"応答不正")+"）");
     $("bgmStatus").textContent="Supabase Storageへ直接アップロード中 "+label;
-    // Supabase signed-upload endpoints expect the raw file bytes, not multipart/form-data.
-    // Multipart bodies are stored verbatim and cannot be decoded by the browser audio player.
-    const uploaded=await fetch(data.upload.url,{method:"PUT",headers:{"x-upsert":"false","Content-Type":file.type||"audio/mpeg"},body:file,cache:"no-store"});
+    const uploaded=await fetch(data.upload.url,{method:"PUT",headers:{"x-upsert":"false","Content-Type":mimeType},body:file,cache:"no-store"});
     if(!uploaded.ok){const detail=await uploaded.text().catch(()=> "");throw new Error("Storage保存失敗（HTTP "+uploaded.status+" / "+detail.slice(0,180)+"）");}
     done++;
    }catch(error){errors.push(file.name+"："+(error instanceof Error?error.message:String(error)));}
