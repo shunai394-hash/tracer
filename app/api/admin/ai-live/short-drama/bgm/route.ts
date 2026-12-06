@@ -53,7 +53,7 @@ export async function GET(request: Request) {
       objects.push(...(page ?? []));
       if (!page || page.length < PAGE_SIZE) break;
     }
-    const audioFiles = objects.filter((item) => /\\.(mp3|wav)$/i.test(item.name));
+    const audioFiles = objects.filter((item) => /\.(mp3|wav)$/i.test(item.name));
     const tracks = (await Promise.all(audioFiles.map(async (item) => {
       const [prefix, ...rest] = item.name.split("--");
       const genre = GENRE_LABELS[prefix] ? prefix : "未分類";
