@@ -61,7 +61,7 @@ export async function GET(request: Request) {
       const { data, error } = await storage.createSignedUrl(PREFIX + "/" + item.name, 60 * 60);
       if (error) throw error;
       return { name: item.name, title, category, url: data.signedUrl, createdAt: item.created_at ?? null };
-    })))).filter(Boolean);
+    }))).filter(Boolean);
     sounds.sort((a, b) => a!.title.localeCompare(b!.title, "ja"));
     return json({ ok: true, sounds, truncated: objects.length >= MAX_TRACKS });
   } catch (error) {
