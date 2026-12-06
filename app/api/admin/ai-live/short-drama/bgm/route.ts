@@ -64,7 +64,7 @@ export async function GET(request: Request) {
         try { title = Buffer.from(encodedTitle, "hex").toString("utf8"); } catch { title = ""; }
       }
       if (!title) {
-        const base = rest.join("--").replace(/\.mp3$/i, "").replace(/-[0-9a-f]{8}-[0-9a-f-]{27}$/i, "");
+        const base = rest.join("--").replace(/\.(mp3|wav)$/i, "").replace(/-[0-9a-f]{8}-[0-9a-f-]{27}$/i, "");
         title = base.replace(/-/g, " ") || item.name;
       }
       const { data: signed, error: signedError } = await storage.createSignedUrl(item.name, 60 * 60);
@@ -88,7 +88,8 @@ export async function POST(request: Request) {
     const fileName = String(body.fileName ?? "").trim();
     const size = Number(body.size ?? 0);
     const mimeType = String(body.contentType ?? "").toLowerCase();
-    const extension = fileName.split(".").pop()?.toLowerCase() ?? "";\n    if (!ALLOWED_TYPES[extension] || !Number.isSafeInteger(size) || size < 1 || size > MAX_FILE_BYTES) {
+    const extension = fileName.split(".").pop()?.toLowerCase() ?? "";
+    if (!ALLOWED_TYPES[extension] || !Number.isSafeInteger(size) || size < 1 || size > MAX_FILE_BYTES) {
       return json({ ok: false, error: "audio_file_size_or_name_invalid", message: "MP3/WAVは1曲50MB以下にしてください。", maxBytes: MAX_FILE_BYTES }, 400);
     }
     if (mimeType && !ALLOWED_TYPES[extension].includes(mimeType)) return json({ ok: false, error: "audio_type_mismatch", message: "ファイル拡張子と音声形式が一致しません。" }, 415);
