@@ -95,7 +95,7 @@ export async function POST(request: Request) {
     if (mimeType && !ALLOWED_TYPES[extension].includes(mimeType)) return json({ ok: false, error: "audio_type_mismatch", message: "ファイル拡張子と音声形式が一致しません。" }, 415);
     const requestedGenre = String(body.genre || "未分類");
     const genre = GENRES[requestedGenre] ?? "未分類";
-    const displayTitle = fileName.normalize("NFKC").replace(/\.mp3$/i, "").trim() || "bgm";
+    const displayTitle = fileName.normalize("NFKC").replace(/\.(mp3|wav)$/i, "").trim() || "bgm";
     // Supabase Storage object keys must be ASCII-safe. Keep the original title
     // as UTF-8 hex (up to 96 bytes) so Japanese names remain readable in
     // the library while the actual object key contains only ASCII characters.
