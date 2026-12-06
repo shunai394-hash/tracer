@@ -61,14 +61,14 @@ textarea{min-height:88px;line-height:1.6;resize:vertical}button{background:#1d4e
 </section>
 <section class="panel" id="bgmPanel">
 <h2>BGMライブラリ</h2>
-<p class="muted">BGM音源（MP3）を複数選択して登録できます。音源は非公開Storageに保存し、台詞音声の生成とは独立して管理します。</p>
+<p class="muted">BGM音源（MP3 / WAV）を複数選択して登録できます。音源は非公開Storageに保存し、台詞音声の生成とは独立して管理します。</p>
 <div class="grid">
-<div><label for="bgmFiles">MP3音源（複数選択可・1曲10MB以下）</label><input id="bgmFiles" type="file" accept=".mp3,audio/mpeg,audio/mp3" multiple></div>
+<div><label for="bgmFiles">MP3 / WAV音源（複数選択可・1曲50MB以下）</label><input id="bgmFiles" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" multiple></div>
 <div><label for="bgmGenre">登録ジャンル</label><select id="bgmGenre"><option value="日常・会話">日常・会話</option><option value="恋愛">恋愛</option><option value="感動・余韻">感動・余韻</option><option value="サスペンス">サスペンス</option><option value="コメディ">コメディ</option><option value="アクション・場面転換">アクション・場面転換</option><option value="未分類" selected>未分類</option></select></div>
 </div>
-<div class="grid"><button id="uploadBgm" type="button">選択したMP3を登録</button><button id="refreshBgm" class="secondary" type="button">ライブラリを更新</button></div>
+<div class="grid"><button id="uploadBgm" type="button">選択したBGMを登録</button><button id="refreshBgm" class="secondary" type="button">ライブラリを更新</button></div>
 <p id="bgmStatus" class="status" role="status" aria-live="polite">管理トークンを入力してBGMライブラリを読み込んでください。</p>
-<p class="muted">MP3を登録すると、そのままBGM一覧に追加されます。自分で制作した音源、または利用許諾を得た音源を使用してください。</p>
+<p class="muted">MP3 / WAVを登録すると、そのままBGM一覧に追加されます。自分で制作した音源、または利用許諾を得た音源を使用してください。</p>
 <div class="grid">
 <div><label for="bgmSelect">再生するBGM</label><select id="bgmSelect"><option value="">BGMを選択</option></select></div>
 <div><label for="bgmVolume">BGM音量 <span id="bgmVolumeValue">35%</span></label><input id="bgmVolume" type="range" min="0" max="100" value="35"></div>
