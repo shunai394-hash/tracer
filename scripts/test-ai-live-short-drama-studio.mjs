@@ -151,7 +151,7 @@ test("BGM library is private, authenticated, lists Storage pages, and supports M
   assert.ok(!page.includes("bgmComposer"));
   assert.ok(!page.includes("register-existing"));
   assert.ok(page.includes('body:file'));
-  assert.ok(page.includes('"Content-Type":file.type||"audio/mpeg"'));
+  assert.ok(page.includes('"Content-Type":mimeType'));
   assert.ok(page.includes('await selectBgm(true)'));
   assert.ok(page.includes('async function selectBgm(autoplay=false)'));
   assert.ok(page.includes('await bgmPreview.play()'));
