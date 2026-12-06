@@ -61,14 +61,14 @@ textarea{min-height:88px;line-height:1.6;resize:vertical}button{background:#1d4e
 </section>
 <section class="panel" id="bgmPanel">
 <h2>BGMライブラリ</h2>
-<p class="muted">BGM音源（MP3）を複数選択して登録できます。音源は非公開Storageに保存し、台詞音声の生成とは独立して管理します。</p>
+<p class="muted">BGM音源（MP3 / WAV）を複数選択して登録できます。音源は非公開Storageに保存し、台詞音声の生成とは独立して管理します。</p>
 <div class="grid">
-<div><label for="bgmFiles">MP3音源（複数選択可・1曲10MB以下）</label><input id="bgmFiles" type="file" accept=".mp3,audio/mpeg,audio/mp3" multiple></div>
+<div><label for="bgmFiles">MP3 / WAV音源（複数選択可・1曲50MB以下）</label><input id="bgmFiles" type="file" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" multiple></div>
 <div><label for="bgmGenre">登録ジャンル</label><select id="bgmGenre"><option value="日常・会話">日常・会話</option><option value="恋愛">恋愛</option><option value="感動・余韻">感動・余韻</option><option value="サスペンス">サスペンス</option><option value="コメディ">コメディ</option><option value="アクション・場面転換">アクション・場面転換</option><option value="未分類" selected>未分類</option></select></div>
 </div>
-<div class="grid"><button id="uploadBgm" type="button">選択したMP3を登録</button><button id="refreshBgm" class="secondary" type="button">ライブラリを更新</button></div>
+<div class="grid"><button id="uploadBgm" type="button">選択したBGMを登録</button><button id="refreshBgm" class="secondary" type="button">ライブラリを更新</button></div>
 <p id="bgmStatus" class="status" role="status" aria-live="polite">管理トークンを入力してBGMライブラリを読み込んでください。</p>
-<p class="muted">MP3を登録すると、そのままBGM一覧に追加されます。自分で制作した音源、または利用許諾を得た音源を使用してください。</p>
+<p class="muted">MP3 / WAVを登録すると、そのままBGM一覧に追加されます。自分で制作した音源、または利用許諾を得た音源を使用してください。</p>
 <div class="grid">
 <div><label for="bgmSelect">再生するBGM</label><select id="bgmSelect"><option value="">BGMを選択</option></select></div>
 <div><label for="bgmVolume">BGM音量 <span id="bgmVolumeValue">35%</span></label><input id="bgmVolume" type="range" min="0" max="100" value="35"></div>
@@ -501,24 +501,25 @@ async function loadBgm(){
 }
 async function uploadBgmFiles(){
  const files=Array.from($("bgmFiles").files||[]);
- if(!files.length){$("bgmStatus").textContent="MP3ファイルを選択してください。";return;}
+ if(!files.length){$("bgmStatus").textContent="MP3またはWAVファイルを選択してください。";return;}
  if(!token.value.trim()){$("bgmStatus").textContent="管理トークンを入力してください。";return;}
- const invalid=files.filter(f=>!f.name.toLowerCase().endsWith(".mp3")||f.size>10*1024*1024||f.size===0);
- if(invalid.length){$("bgmStatus").textContent="登録できないファイル："+invalid.map(f=>f.name).join("、")+"（MP3・10MB以下が必要）";return;}
+ const supported=file=>/\\.(mp3|wav)$/i.test(file.name);
+ const invalid=files.filter(file=>!supported(file)||file.size>50*1024*1024||file.size===0);
+ if(invalid.length){$("bgmStatus").textContent="登録できないファイル："+invalid.map(file=>file.name).join("、")+"（MP3/WAV・50MB以下が必要）";return;}
  $("uploadBgm").disabled=true;let done=0;const errors=[];
  try{
   const headers={"Authorization":"Bearer "+token.value.trim(),"Content-Type":"application/json"};
   for(const file of files){
+   const extension=file.name.split(".").pop().toLowerCase();
+   const mimeType=file.type||(extension==="wav"?"audio/wav":"audio/mpeg");
    const label=(done+errors.length+1)+"/"+files.length+"："+file.name;
    try{
     $("bgmStatus").textContent="Storageへのアップロード準備中 "+label;
-    const prepared=await fetch("/api/admin/ai-live/short-drama/bgm",{method:"POST",headers,body:JSON.stringify({action:"prepare",fileName:file.name,size:file.size,contentType:file.type||"audio/mpeg",genre:$("bgmGenre").value}),cache:"no-store"});
+    const prepared=await fetch("/api/admin/ai-live/short-drama/bgm",{method:"POST",headers,body:JSON.stringify({action:"prepare",fileName:file.name,size:file.size,contentType:mimeType,genre:$("bgmGenre").value}),cache:"no-store"});
     const data=await prepared.json().catch(()=>({}));
     if(!prepared.ok||!data.ok||!data.upload?.url)throw new Error("署名URL発行失敗（HTTP "+prepared.status+" / "+(data.message||data.detail||data.error||"応答不正")+"）");
     $("bgmStatus").textContent="Supabase Storageへ直接アップロード中 "+label;
-    // Supabase signed-upload endpoints expect the raw file bytes, not multipart/form-data.
-    // Multipart bodies are stored verbatim and cannot be decoded by the browser audio player.
-    const uploaded=await fetch(data.upload.url,{method:"PUT",headers:{"x-upsert":"false","Content-Type":file.type||"audio/mpeg"},body:file,cache:"no-store"});
+    const uploaded=await fetch(data.upload.url,{method:"PUT",headers:{"x-upsert":"false","Content-Type":mimeType},body:file,cache:"no-store"});
     if(!uploaded.ok){const detail=await uploaded.text().catch(()=> "");throw new Error("Storage保存失敗（HTTP "+uploaded.status+" / "+detail.slice(0,180)+"）");}
     done++;
    }catch(error){errors.push(file.name+"："+(error instanceof Error?error.message:String(error)));}
@@ -691,4 +692,5 @@ $("projectFile").addEventListener("change",async(event)=>{const file=event.targe
 const lipSyncGainInput=$("lipSyncGain");const lipSyncGainValue=$("lipSyncGainValue");const applyLipSyncGain=()=>{const value=Number(lipSyncGainInput.value);lipSyncGainValue.textContent=value+"%";window.TracerLipSync?.setGain(value/67);};lipSyncGainInput.addEventListener("input",applyLipSyncGain);applyLipSyncGain();
 addCharacter("主人公");addCharacter("相手役");addLine("ねえ、ちょっと聞いてほしいことがあるんだ。");addLine("どうしたの？そんなに真剣な顔をして。","c2","驚き","標準","短い間");
 })();
-</script><section class="panel" id="museMotionPanel"><h2>Muse モーション演出タイムライン（試作）</h2><p class="muted">台本・声優・BGMを取り込み、Fish Audioで音声を生成してから「MP4動画を生成」を押すと、専用スタジオも通常チャットも同じMuse制作キューでMP4を作ります。口パク動画を書き出したあとは、その映像の音声を使わず、セリフとBGMを一度だけ重ねます。</p><div class="museMotionMeta"><span id="museMotionCount">3シーン</span><span>合計尺：<strong id="museMotionTotal">11.0秒</strong></span><span>30fps想定</span></div><p id="museMotionBgmInfo" class="muted">BGM：未選択</p><div id="museMotionScenes" aria-live="polite"></div><div class="museMotionActions"><button type="button" id="museMotionSync" class="secondary">台本・音声・BGMを取り込む</button><button type="button" id="museMotionAdd" class="secondary">＋ シーン追加</button><button type="button" id="museMotionPlay">▶ プレビュー再生</button><button type="button" id="museMotionStop" class="secondary">停止</button><button type="button" id="museMotionExport" class="secondary">演出JSONを書き出す</button></div><div id="museMotionPreview" aria-label="モーションプレビュー">プレビュー</div><p id="museMotionStatus" class="status" role="status" aria-live="polite">初期化中…</p></section><script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script><script src="/muse-motion-timeline.js" defer></script></main></body></html>
+</script><section class="panel" id="museMotionPanel"><h2>Muse モーション演出タイムライン（試作）</h2><p class="muted">台本・声優・BGMを取り込み、Fish Audioで音声を生成してから「MP4動画を生成」を押すと、専用スタジオも通常チャットも同じMuse制作キューでMP4を作ります。口パク動画を書き出したあとは、その映像の音声を使わず、セリフとBGMを一度だけ重ねます。</p><div class="museMotionMeta"><span id="museMotionCount">3シーン</span><span>合計尺：<strong id="museMotionTotal">11.0秒</strong></span><span>30fps想定</span></div><p id="museMotionBgmInfo" class="muted">BGM：未選択</p><div id="museMotionScenes" aria-live="polite"></div><div class="museMotionActions"><button type="button" id="museMotionSync" class="secondary">台本・音声・BGMを取り込む</button><button type="button" id="museMotionAdd" class="secondary">＋ シーン追加</button><button type="button" id="museMotionPlay">▶ プレビュー再生</button><button type="button" id="museMotionStop" class="secondary">停止</button><button type="button" id="museMotionExport" class="secondary">演出JSONを書き出す</button></div><div id="museMotionPreview" aria-label="モーションプレビュー">プレビュー</div><p id="museMotionStatus" class="status" role="status" aria-live="polite">初期化中…</p></section><script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" defer></script><script src="/muse-motion-timeline.js" defer></script></main><script src="/tracer-drama-sfx.js" defer></script>
+</body></html>
