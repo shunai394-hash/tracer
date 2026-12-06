@@ -9,10 +9,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const BUCKET = "tracer-drama-bgm";
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const PAGE_SIZE = 100;
 const MAX_TRACKS = 1000;
-const ALLOWED_TYPES = new Set(["audio/mpeg", "audio/mp3"]);
+const ALLOWED_TYPES: Record<string, string[]> = { mp3: ["audio/mpeg", "audio/mp3"], wav: ["audio/wav", "audio/x-wav", "audio/vnd.wave"] };
 const GENRES: Record<string, string> = {
   daily: "daily", romance: "romance", emotional: "emotional", suspense: "suspense", comedy: "comedy", action: "action", "未分類": "未分類",
   "日常・会話": "daily", "恋愛": "romance", "感動・余韻": "emotional", "サスペンス": "suspense", "コメディ": "comedy", "アクション・場面転換": "action",
@@ -53,8 +53,8 @@ export async function GET(request: Request) {
       objects.push(...(page ?? []));
       if (!page || page.length < PAGE_SIZE) break;
     }
-    const mp3s = objects.filter((item) => item.name.toLowerCase().endsWith(".mp3"));
-    const tracks = (await Promise.all(mp3s.map(async (item) => {
+    const audioFiles = objects.filter((item) => /\\.(mp3|wav)$/i.test(item.name));
+    const tracks = (await Promise.all(audioFiles.map(async (item) => {
       const [prefix, ...rest] = item.name.split("--");
       const genre = GENRE_LABELS[prefix] ? prefix : "未分類";
       if (normalizedGenre && normalizedGenre !== "未分類" && genre !== normalizedGenre) return null;
@@ -88,10 +88,10 @@ export async function POST(request: Request) {
     const fileName = String(body.fileName ?? "").trim();
     const size = Number(body.size ?? 0);
     const mimeType = String(body.contentType ?? "").toLowerCase();
-    if (!fileName.toLowerCase().endsWith(".mp3") || !Number.isSafeInteger(size) || size < 1 || size > MAX_FILE_BYTES) {
-      return json({ ok: false, error: "audio_file_size_or_name_invalid", message: "MP3は1曲10MB以下にしてください。", maxBytes: MAX_FILE_BYTES }, 400);
+    const extension = fileName.split(".").pop()?.toLowerCase() ?? "";\n    if (!ALLOWED_TYPES[extension] || !Number.isSafeInteger(size) || size < 1 || size > MAX_FILE_BYTES) {
+      return json({ ok: false, error: "audio_file_size_or_name_invalid", message: "MP3/WAVは1曲50MB以下にしてください。", maxBytes: MAX_FILE_BYTES }, 400);
     }
-    if (mimeType && !ALLOWED_TYPES.has(mimeType)) return json({ ok: false, error: "mp3_only", message: "MP3形式のファイルを選択してください。" }, 415);
+    if (mimeType && !ALLOWED_TYPES[extension].includes(mimeType)) return json({ ok: false, error: "audio_type_mismatch", message: "ファイル拡張子と音声形式が一致しません。" }, 415);
     const requestedGenre = String(body.genre || "未分類");
     const genre = GENRES[requestedGenre] ?? "未分類";
     const displayTitle = fileName.normalize("NFKC").replace(/\.mp3$/i, "").trim() || "bgm";
@@ -104,14 +104,14 @@ export async function POST(request: Request) {
     while (titleByteLength > 0 && (titleBytes[titleByteLength] & 0xc0) === 0x80) titleByteLength--;
     const encodedTitle = titleBytes.subarray(0, titleByteLength).toString("hex") || "62676d";
     const genrePrefix = genre === "未分類" ? "uncategorized" : genre;
-    const objectName = genrePrefix + "--" + encodedTitle + "--" + randomUUID() + ".mp3";
+    const objectName = genrePrefix + "--" + encodedTitle + "--" + randomUUID() + "." + extension;
     const supabase = createSupabaseAdminClient();
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(objectName, { upsert: false });
     if (error) throw error;
     const { url } = getSupabasePublicConfig();
     const uploadUrl = new URL(data.signedUrl, url).toString();
-    console.info("[DRAMA BGM SIGNED UPLOAD CREATED]", { object: objectName, bytes: size, genre });
-    return json({ ok: true, upload: { url: uploadUrl, token: data.token, path: data.path }, track: { name: objectName, title: displayTitle, genre, genreLabel: GENRE_LABELS[genre] ?? "未分類" } }, 201);
+    console.info("[DRAMA BGM SIGNED UPLOAD CREATED]", { object: objectName, bytes: size, genre, format: extension });
+    return json({ ok: true, upload: { url: uploadUrl, token: data.token, path: data.path }, track: { name: objectName, title: displayTitle, genre, genreLabel: GENRE_LABELS[genre] ?? "未分類", format: extension } }, 201);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error("[DRAMA BGM UPLOAD PREPARE FAILED]", { detail });
