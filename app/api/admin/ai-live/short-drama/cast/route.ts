@@ -38,9 +38,23 @@ export async function GET(request: Request) {
   const authError = await authorize(request);
   if (authError) return authError;
   const title = (new URL(request.url).searchParams.get("title") || "").trim();
-  if (!title || title.length > 100) return json({ ok: false, error: "invalid_drama_title" }, 400);
+  if (title.length > 100) return json({ ok: false, error: "invalid_drama_title" }, 400);
   try {
     const db = createSupabaseAdminClient();
+    if (!title) {
+      const { data, error } = await db.from("ai_live_drama_casts").select("title,cast_data,updated_at").order("updated_at", { ascending: false }).limit(200);
+      if (error) throw error;
+      const dramaCasts = (data || []).map((item) => ({
+        title: item.title,
+        castCount: Array.isArray(item.cast_data) ? item.cast_data.length : 0,
+        cast: Array.isArray(item.cast_data) ? item.cast_data.map((person: Record<string, unknown>) => ({
+          name: typeof person.name === "string" ? person.name : "名前未設定",
+          voiceId: typeof person.voiceId === "string" ? person.voiceId : "",
+        })) : [],
+        updatedAt: item.updated_at,
+      }));
+      return json({ ok: true, dramaCasts, count: dramaCasts.length });
+    }
     const { data, error } = await db.from("ai_live_drama_casts").select("title,cast_data,updated_at").eq("drama_key", dramaKey(title)).maybeSingle();
     if (error) throw error;
     if (!data) return json({ ok: false, error: "cast_not_found", message: "このドラマの保存済み配役はまだありません。" }, 404);
