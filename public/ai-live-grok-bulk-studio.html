@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>TRACER Grok 一括音声制作</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1220;color:#f8fafc}*{box-sizing:border-box}body{margin:0;padding:20px}main{max-width:1000px;margin:auto}section,.line{background:#172033;border:1px solid #334155;border-radius:14px;padding:18px;margin:0 0 16px}h1{font-size:1.5rem}p{color:#aab7ca;line-height:1.6}label{display:block;margin:10px 0 5px}input,select,textarea,button{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #475569;background:#0b1220;color:#fff}textarea{min-height:140px}button{background:#1d4ed8;cursor:pointer;margin-top:10px}button:disabled{opacity:.5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.line{display:grid;grid-template-columns:1fr 160px;gap:10px}.line textarea{grid-column:1/-1;min-height:90px}.line audio{width:100%;grid-column:1/-1}.status{white-space:pre-wrap;color:#dbeafe}@media(max-width:650px){.line{grid-template-columns:1fr}}
+</style></head><body><main>
+<section><h1>TRACER Grok 一括音声制作</h1><p>台本を複数行まとめて登録し、人物ごとに声を指定して一括生成します。各行は順番に処理し、失敗した行は個別に再生成できます。APIキーはサーバー側だけで使用します。</p>
+<label>TRACER管理トークン</label><input id="token" type="password" autocomplete="off">
+<div class="grid"><div><label>作品名</label><input id="title" value="新しいドラマ"></div><div><label>話数</label><input id="episode" type="number" min="1" value="1"></div></div>
+<p>生成料金目安：入力文字数 × 0.000015 USD（100万文字あたり15 USD）。為替・税・端数処理は含みません。</p>
+<div id="estimate" class="status">台本を入力すると概算を表示します。</div></section>
+<section><h2>台本</h2><p>1行につき「人物名：セリフ」。例：美月：おはよう。人物名がない行は「ナレーション」として扱います。</p>
+<textarea id="script" placeholder="蒼真：おはよう、美月。&#10;美月：おはよう。今日は早いね。"></textarea>
+<div class="grid"><button id="parse">台本を行ごとに展開</button><button id="add" type="button">セリフ行を追加</button></div></section>
+<section><h2>人物の声</h2><div id="cast" class="grid"></div><p>初期ボイスは公式TTSの候補です。ドラマ別配役の永続保存・自動人物抽出AIは次段階で接続します。</p></section>
+<section><h2>生成キュー</h2><div id="lines"></div><button id="generate">全セリフを順番に生成</button><p id="status" class="status">待機中。生成ボタンを押すまで課金リクエストは送信しません。</p></section>
+<script>
+(()=>{
+const $=id=>document.getElementById(id), voices=[["eve","Eve"],["ara","Ara"],["rex","Rex"],["sal","Sal"],["leo","Leo"],["carina","Carina"],["zagan","Zagan"],["helix","Helix"],["orion","Orion"],["luna","Luna"]];
+let rows=[], busy=false;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function castNames(){return [...new Set(rows.map(r=>r.speaker).filter(Boolean))];}
+function renderCast(){const names=castNames();$("cast").innerHTML=names.map(name=>'<div><label>'+esc(name)+'</label><select data-speaker="'+esc(name)+'">'+voices.map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join("")+'</select></div>').join("")||'<p>台本を展開すると人物ごとの声を設定できます。</p>';}
+function render(){ $("lines").innerHTML=rows.map((r,i)=>'<div class="line" data-index="'+i+'"><div><label>人物</label><input class="speaker" value="'+esc(r.speaker)+'"></div><div><label>声</label><select class="voice">'+voices.map(([id,label])=>'<option value="'+id+'" '+(r.voice===id?'selected':'')+'>'+label+'</option>').join("")+'</select></div><textarea class="text">'+esc(r.text)+'</textarea><div class="status">'+(r.done?'生成済み':r.error?'失敗：'+esc(r.error):'未生成')+'</div>'+(r.url?'<audio controls src="'+r.url+'"></audio><a download="tracer-grok-'+(i+1)+'.mp3" href="'+r.url+'">MP3保存</a>':'')+'<button class="retry" type="button">この行を生成</button></div>').join("");}
+function estimate(){const n=$("script").value.length;const yen=n*15/1e6*150; $("estimate").textContent='文字数：約'+n.toLocaleString()+'文字 ／ 概算：約$'+(n*15/1e6).toFixed(6)+'（1 USD=150円の仮換算で約'+yen.toFixed(2)+'円）';}
+function parse(){rows=$("script").value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const m=line.match(/^([^：:]{1,40})[：:]\s*(.+)$/);return {speaker:m?m[1].trim():"ナレーション",text:m?m[2].trim():line,voice:"eve",done:false,url:null,error:null};});renderCast();render();}
+async function generateOne(i){const row=rows[i];if(!row||!row.text.trim())return;row.error=null;const response=await fetch("/api/admin/ai-live/grok-tts",{method:"POST",headers:{"Authorization":"Bearer "+$("token").value.trim(),"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({text:row.text,voiceId:row.voice,language:"ja"})});const type=response.headers.get("content-type")||"";if(!response.ok||!type.includes("audio/")){const data=await response.json().catch(()=>null);throw new Error(data?.message||data?.error||"音声生成に失敗");}const blob=await response.blob();if(!blob.size)throw new Error("音声データが空です");if(row.url)URL.revokeObjectURL(row.url);row.url=URL.createObjectURL(blob);row.done=true;row.error=null;render();}
+async function run(indices){if(busy)return;busy=true;$("generate").disabled=true;try{for(const i of indices){$("status").textContent=(i+1)+"/"+rows.length+" 行目を生成中…";try{await generateOne(i);}catch(e){rows[i].error=e.message;render();}}}finally{busy=false;$("generate").disabled=false;$("status").textContent="処理終了。生成済み："+rows.filter(r=>r.done).length+" / "+rows.length+"。失敗行は個別に再生成できます。";}}
+$("parse").onclick=parse;$("add").onclick=()=>{rows.push({speaker:"ナレーション",text:"",voice:"eve",done:false});renderCast();render();};$("script").addEventListener("input",estimate);
+$("generate").onclick=()=>{if(!$("token").value.trim()){ $("status").textContent="管理トークンを入力してください。";return;}if(!rows.length)parse();if(!rows.length)return;const chars=rows.reduce((n,r)=>n+r.text.length,0);if(!confirm(rows.length+"行・約"+chars+"文字をGrok TTSで生成します。概算料金："+(chars*15/1e6).toFixed(6)+" USD。実行しますか？"))return;run(rows.map((_,i)=>i));};
+$("lines").addEventListener("click",e=>{const b=e.target.closest(".retry");if(!b)return;const el=b.closest(".line"),i=Number(el.dataset.index);const sp=el.querySelector(".speaker").value.trim(),tx=el.querySelector(".text").value.trim(),v=el.querySelector(".voice").value;rows[i]={...rows[i],speaker:sp||"ナレーション",text:tx,voice:v};if(!$("token").value.trim()){$("status").textContent="管理トークンを入力してください。";return;}run([i]);});
+$("lines").addEventListener("change",e=>{const el=e.target.closest(".line");if(!el)return;const i=Number(el.dataset.index);rows[i].speaker=el.querySelector(".speaker").value;rows[i].text=el.querySelector(".text").value;rows[i].voice=el.querySelector(".voice").value;});
+$("lines").addEventListener("input",e=>{const el=e.target.closest(".line");if(!el)return;const i=Number(el.dataset.index);rows[i].speaker=el.querySelector(".speaker").value;rows[i].text=el.querySelector(".text").value;});
+estimate();
+})();
+</script></main></body></html>
