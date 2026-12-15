@@ -20,5 +20,8 @@ test("independent bulk studio requires explicit user action and confirms estimat
  assert.match(page,/generateOne/);
  assert.match(page,/この行を生成/);
  assert.match(page,/MP3保存/);
+ assert.match(page,/tracer:grok-cast:/);
+ assert.match(page,/localStorage\.setItem/);
+ assert.match(page,/data-speaker/);
  assert.doesNotMatch(page,/XAI_API_KEY/);
 });
