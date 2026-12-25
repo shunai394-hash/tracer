@@ -1,9 +1,15 @@
 ﻿import { NextResponse } from "next/server";
+import { requireAutomationAuth } from "@/lib/security/cron-auth";
 import { researchDemandCandidateWithCJ } from "@/lib/intelligence/research-demand-cj";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  // Calls spend CJ API quota (and persist writes to the catalog), so only
+  // authenticated automation may use this route.
+  const authError = await requireAutomationAuth(request);
+  if (authError) return authError;
+
   try {
     const body = (await request.json()) as {
       candidateId?: string;

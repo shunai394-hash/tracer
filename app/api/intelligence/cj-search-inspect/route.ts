@@ -1,4 +1,5 @@
 ﻿import { NextResponse } from "next/server";
+import { requireAutomationAuth } from "@/lib/security/cron-auth";
 import {
   CJConfigError,
   CJRequestError,
@@ -8,6 +9,11 @@ import {
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  // Calls spend CJ API quota (and persist writes to the catalog), so only
+  // authenticated automation may use this route.
+  const authError = await requireAutomationAuth(request);
+  if (authError) return authError;
+
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q")?.trim();
 

@@ -1,0 +1,93 @@
+name: TRACER sellability audit (read-only)
+
+# Classifies every product as keep / stop_supply / hide_duplicate / stop_reprice
+# and dry-runs the withdrawal through catalog-cleanup with apply:false.
+# Nothing is written: both endpoints are read-only for these requests.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/tracer-sellability-audit.yml"
+      - "app/api/admin/commerce/sellability-audit/route.ts"
+      - "lib/commerce/sellability.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tracer-sellability-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Wait until production serves this commit
+        if: github.event_name == 'push'
+        env:
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            sha="$(curl --fail --silent --max-time 15 https://tracer-pied-alpha.vercel.app/api/health | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).gitCommitSha||""))}catch{}})' || true)"
+            if [ "$sha" = "$TARGET_SHA" ]; then echo "Production serves $TARGET_SHA"; exit 0; fi
+            sleep 15
+          done
+          echo "Production does not serve target SHA; refusing to run."
+          exit 1
+      - name: Classify products and dry-run the withdrawal
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const audience = "https://tracer-pied-alpha.vercel.app";
+          const tokenUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          tokenUrl.searchParams.set("audience", audience);
+          const token = async () => {
+            const r = await fetch(tokenUrl, { headers: { Authorization: "Bearer " + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
+            if (!r.ok) throw new Error("OIDC_TOKEN_REQUEST_FAILED:" + r.status);
+            return (await r.json()).value;
+          };
+          const res = await fetch(audience + "/api/admin/commerce/sellability-audit", { headers: { Authorization: "Bearer " + await token() } });
+          const audit = await res.json();
+          console.log("=== SELLABILITY AUDIT HTTP " + res.status + " readOnly=" + audit.readOnly + " generatedAt=" + audit.generatedAt + " ===");
+          if (!res.ok || audit.ok !== true || audit.readOnly !== true) { console.log(JSON.stringify(audit).slice(0, 2000)); process.exit(1); }
+          console.log("SUMMARY " + JSON.stringify(audit.summary));
+          for (const p of audit.products) {
+            const o = p.offers[0] ?? {};
+            const pr = p.prices[0] ?? {};
+            console.log("PRODUCT\t" + [p.productId, p.action, p.active, p.title, p.variants, p.supplyOkVariants,
+              p.supplyReasons.join(","), p.priceReasons.join(","), p.duplicateOf ?? "",
+              o.supplier ?? "", o.productId ?? "", o.variantId ?? "", o.unitCost ?? "", o.shippingCost ?? "", o.currency ?? "", o.inventory ?? "", o.lastCheckedAt ?? "",
+              pr.sellingPrice ?? "", pr.fee ?? "", pr.profit ?? "", pr.margin ?? "", p.newfindPromotedVariants,
+              p.listings.map((l) => l.channel + ":" + l.status + ":" + (l.externalProductId ?? "") + ":" + l.price).join("|")].join("\t"));
+          }
+          for (const l of audit.legacy) {
+            console.log("LEGACY\t" + [l.listingId, l.action, l.reasons.join(","), l.title, l.manualInventory, l.inventory, l.sellingPrice, l.shopifyProductId ?? "", l.baseItemId ?? ""].join("\t"));
+          }
+          // Dry-run the withdrawal: catalog-cleanup resolves each storefront ID and
+          // reports what it would change. apply:false never writes.
+          const refs = audit.withdrawRefs.map((r) => ({ channel: r.channel, externalProductId: r.externalProductId }));
+          const totals = { withdrawProducts: 0, withdrawVariants: 0, skippedMultiVariant: 0, legacyWithdraw: 0, unresolved: 0 };
+          for (let i = 0; i < refs.length; i += 150) {
+            const r = await fetch(audience + "/api/admin/commerce/catalog-cleanup", {
+              method: "POST",
+              headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
+              body: JSON.stringify({ apply: false, withdraw: refs.slice(i, i + 150) }),
+            });
+            const d = await r.json();
+            if (!r.ok || d.readOnly !== true) { console.log("DRYRUN_FAILED " + r.status + " " + JSON.stringify(d).slice(0, 1000)); process.exit(1); }
+            totals.withdrawProducts += d.plan.withdraw.length;
+            totals.withdrawVariants += d.plan.withdraw.reduce((n, w) => n + w.variants, 0);
+            totals.skippedMultiVariant += d.plan.skippedMultiVariant.length;
+            totals.legacyWithdraw += d.plan.legacyWithdraw.length;
+            totals.unresolved += d.plan.unresolved.length;
+            for (const id of d.plan.skippedMultiVariant) console.log("DRYRUN_SKIPPED_MULTI\t" + id);
+            for (const u of d.plan.unresolved) console.log("DRYRUN_UNRESOLVED\t" + u.channel + "\t" + u.externalProductId);
+          }
+          console.log("DRYRUN_TOTALS " + JSON.stringify({ refs: refs.length, ...totals }));
+          NODE
