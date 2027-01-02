@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>TRACER Grok 一括音声制作</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>TRACER Fish Audio 一括音声スタジオ</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0b1220;color:#f8fafc}*{box-sizing:border-box}body{margin:0;padding:20px}main{max-width:1000px;margin:auto}section,.line{background:#172033;border:1px solid #334155;border-radius:14px;padding:18px;margin:0 0 16px}h1{font-size:1.5rem}p{color:#aab7ca;line-height:1.6}label{display:block;margin:10px 0 5px}input,select,textarea,button{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #475569;background:#0b1220;color:#fff}textarea{min-height:140px}button{background:#1d4ed8;cursor:pointer;margin-top:10px}button:disabled{opacity:.5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.line{display:grid;grid-template-columns:1fr 220px;gap:10px}.line textarea{grid-column:1/-1;min-height:90px}.line audio{width:100%;grid-column:1/-1}.status{white-space:pre-wrap;color:#dbeafe}.voice-card{background:#0f1a2c;border:1px solid #334155;border-radius:10px;padding:10px}.voice-card button{margin-top:6px}@media(max-width:650px){.line{grid-template-columns:1fr}}
 </style></head><body><main>
-<section><h1>TRACER Grok 一括音声制作</h1><p>台本を複数行まとめて登録し、人物ごとに声を指定して一括生成します。各行は順番に処理し、失敗した行は個別に再生成できます。APIキーはサーバー側だけで使用します。</p>
+<section><h1>TRACER Fish Audio 一括音声スタジオ</h1><p>台本を複数行まとめて登録し、人物ごとに声を指定して一括生成します。各行は順番に処理し、失敗した行は個別に再生成できます。APIキーはサーバー側だけで使用します。</p>
 <label>TRACER管理トークン</label><input id="token" type="password" autocomplete="off"><button id="authCheck" type="button">認証・登録済みボイスを読み込む</button><p id="authStatus" class="status">管理トークンを入力して認証確認してください。ここでは音声生成・課金は発生しません。</p>
 <div class="grid"><div><label>作品名</label><input id="title" value="新しいドラマ"></div><div><label>話数</label><input id="episode" type="number" min="1" value="1"></div></div>
 <p>生成料金目安：入力文字数 × 0.000015 USD（100万文字あたり15 USD）。為替・税・端数処理は含みません。</p><div id="estimate" class="status">台本を入力すると概算を表示します。</div></section>
