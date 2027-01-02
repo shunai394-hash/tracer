@@ -15,7 +15,7 @@ function json(body: Record<string, unknown>, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 }
 function authorizedAdminToken(request: Request): boolean {
-  const expected = process.env.TRACER_ADMIN_TOKEN;
+  const expected = process.env.TRACER_ADMIN_TOKEN?.trim();
   const authorization = request.headers.get("authorization") ?? "";
   const supplied = authorization.slice(0, 7).toLowerCase() === "bearer " ? authorization.slice(7).trim() : "";
   if (!expected || !supplied) return false;
@@ -26,6 +26,21 @@ async function authorize(request: Request) {
   if (authorizedAdminToken(request)) return null;
   return requireAutomationAuth(request);
 }
+export async function GET(request: Request) {
+  const authError = await authorize(request);
+  if (authError) {
+    return json({ ok: false, error: "studio_auth_failed", message: "管理トークンを確認してください。TRACER_ADMIN_TOKEN が本番環境に設定されているかも確認してください。" }, 401);
+  }
+  return json({
+    ok: true,
+    authenticated: true,
+    providerConfigured: Boolean(process.env.XAI_API_KEY?.trim()),
+    message: process.env.XAI_API_KEY?.trim()
+      ? "認証成功。Grok TTS APIキーも設定されています。"
+      : "認証成功。ただし XAI_API_KEY がサーバーに未設定です。音声生成はまだできません。",
+  });
+}
+
 export async function POST(request: Request) {
   const authError = await authorize(request);
   if (authError) return authError;
