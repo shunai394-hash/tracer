@@ -24,7 +24,7 @@ test("independent bulk studio requires explicit user action and confirms estimat
  assert.doesNotMatch(page,/api\/admin\/ai-live\/grok-tts/);
  assert.match(page,/confirm\(/);
  assert.match(page,/authCheck/);
- assert.match(page,/登録済みの声を読み込む/);
+ assert.match(page,/登録済みボイスを読み込む/);
  assert.match(page,/generateOne/);
  assert.match(page,/この行を生成/);
  assert.match(page,/MP3保存/);
