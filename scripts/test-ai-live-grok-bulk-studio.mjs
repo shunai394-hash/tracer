@@ -18,10 +18,13 @@ test("Grok TTS bridge is server-side, authenticated, bounded and one-shot",()=>{
 });
 test("independent bulk studio requires explicit user action and confirms estimated spend",()=>{
  assert.match(page,/noindex,nofollow/);
- assert.match(page,/api\/admin\/ai-live\/grok-tts/);
+ assert.match(page,/api\/admin\/ai-live\/fish-audio/);
+ assert.match(page,/api\/admin\/ai-live\/fish-audio\/voices/);
+ assert.match(page,/referenceId:row\.voice/);
+ assert.doesNotMatch(page,/api\/admin\/ai-live\/grok-tts/);
  assert.match(page,/confirm\(/);
  assert.match(page,/authCheck/);
- assert.match(page,/認証・Grok接続を確認/);
+ assert.match(page,/登録済みボイスを読み込む/);
  assert.match(page,/generateOne/);
  assert.match(page,/この行を生成/);
  assert.match(page,/MP3保存/);
