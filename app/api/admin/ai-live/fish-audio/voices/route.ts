@@ -41,6 +41,7 @@ export async function GET(request: Request) {
   }
 
   let registeredVoices: Array<{ id: string; title: string; description: string; languages: string[]; tags: string[]; source: "id_registered" }> = [];
+  let voiceRegistryAvailable = true;
   try {
     const db = createSupabaseAdminClient();
     const { data, error } = await db.from("fish_audio_registered_voices").select("model_id,title,metadata").order("updated_at", { ascending: false });
@@ -54,7 +55,10 @@ export async function GET(request: Request) {
       source: "id_registered" as const,
     }));
   } catch {
-    return json({ ok: false, error: "voice_registry_unavailable", message: "TRACER共通ボイス台帳を読み込めません。管理者に連絡してください。" }, 503);
+    // The catalogue must still expose the explicitly assigned, Fish Audio-verified
+    // drama voices when the registry database is temporarily unavailable.
+    // Do not turn a registry outage into an empty voice list.
+    voiceRegistryAvailable = false;
   }
 
   const customVoices = getConsentedCustomJapaneseVoices();
@@ -107,14 +111,8 @@ export async function GET(request: Request) {
       })),
       { onConflict: "model_id" },
     );
-    if (registrationError) {
-      return json({
-        ok: false,
-        error: "drama_voice_auto_registration_failed",
-        message: "Fish Audioで照合できたドラマ音声をTRACER共通台帳へ登録できませんでした。",
-      }, 503);
-    }
-    registeredVoices = [
+    if (!registrationError) {
+      registeredVoices = [
       ...registeredVoices,
       ...missingCharacterVoices.map((voice) => ({
         id: voice.id,
@@ -124,7 +122,22 @@ export async function GET(request: Request) {
         tags: ["Fish Audio登録モデル", "TRACER共通登録"],
         source: "id_registered" as const,
       })),
-    ];
+      ];
+    }
+  }
+  // Always surface Fish Audio-verified assigned drama voices, even if saving
+  // their registry rows failed. This is a read-path fallback, not a DB mutation.
+  for (const voice of dramaCharacterVoices) {
+    if (!registeredVoices.some((registered) => registered.id === voice.id)) {
+      registeredVoices.push({
+        id: voice.id,
+        title: voice.title,
+        description: voice.description,
+        languages: voice.languages,
+        tags: voice.tags,
+        source: "id_registered",
+      });
+    }
   }
 
   // Count only voices actually added to the combined catalogue. A character ID
@@ -146,6 +159,7 @@ export async function GET(request: Request) {
     voices,
     count: voices.length,
     registeredVoiceCount: registeredVoices.length,
+    voiceRegistryAvailable,
     publicLicensedCount: publicVoices.length,
     consentedCustomCount: customVoices.length,
     privateChildVoiceCount: privateChildVoices.length,
