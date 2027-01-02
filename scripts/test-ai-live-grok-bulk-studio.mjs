@@ -7,6 +7,9 @@ test("Grok TTS bridge is server-side, authenticated, bounded and one-shot",()=>{
  assert.match(route,/process\.env\.XAI_API_KEY/);
  assert.match(route,/https:\/\/api\.x\.ai\/v1\/tts/);
  assert.match(route,/authorizedAdminToken\(request\)/);
+ assert.match(route,/export async function GET\(request: Request\)/);
+ assert.match(route,/authenticated: true/);
+ assert.match(route,/TRACER_ADMIN_TOKEN\?\.trim\(\)/);
  assert.match(route,/requireAutomationAuth\(request\)/);
  assert.match(route,/MAX_TEXT_CHARS = 60000/);
  assert.match(route,/MAX_AUDIO_BYTES = 12 \* 1024 \* 1024/);
@@ -17,6 +20,8 @@ test("independent bulk studio requires explicit user action and confirms estimat
  assert.match(page,/noindex,nofollow/);
  assert.match(page,/api\/admin\/ai-live\/grok-tts/);
  assert.match(page,/confirm\(/);
+ assert.match(page,/authCheck/);
+ assert.match(page,/認証・Grok接続を確認/);
  assert.match(page,/generateOne/);
  assert.match(page,/この行を生成/);
  assert.match(page,/MP3保存/);
